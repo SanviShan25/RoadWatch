@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Model weights and datasets (do not commit large artifacts)
+*.pt
+*.onnx
+*.engine
+datasets/
+data/
+runs/
