@@ -1,301 +1,426 @@
-# RoadWatch – Dataset Preparation Pipeline
+# RoadWatch — AI-Powered Road Damage Detection
 
-## 1. Project Overview
+RoadWatch is a computer-vision application that detects and classifies road-surface damage in uploaded images and videos. It combines a **Streamlit frontend**, a **FastAPI backend**, and a trained **YOLOv8s** object-detection model.
 
-RoadWatch is a road damage detection project that uses computer vision to identify different types of road damage.
+The application provides image and video analysis, annotated image previews, detection confidence scores, damage summaries, session-based reports, and CSV/PNG exports.
 
-This part of the project focuses on preparing and validating the dataset for YOLO-based object detection.
+> **Project status:** The Streamlit frontend, FastAPI integration, and local inference workflow have been implemented. Model performance figures below are the team's reported test results; detections on new media can vary.
 
-The dataset is derived from the **RDD2022 (Road Damage Dataset 2022) – India** subset.
+---
 
-The pipeline converts the original XML annotations into YOLO format, selects the required damage classes, includes negative images, creates training/validation/testing splits, and performs dataset quality checks.
+## Contents
 
-## 2. Dataset Source
+- [Features](#features)
+- [Damage classes](#damage-classes)
+- [System architecture](#system-architecture)
+- [Model and evaluation](#model-and-evaluation)
+- [Repository structure](#repository-structure)
+- [Requirements](#requirements)
+- [Installation and setup](#installation-and-setup)
+- [Run RoadWatch](#run-roadwatch)
+- [Using the application](#using-the-application)
+- [API overview](#api-overview)
+- [Dataset preparation](#dataset-preparation)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+- [Contributors and responsibilities](#contributors-and-responsibilities)
 
-- Dataset: RDD2022
-- Subset: India
-- Original image directory: `RDD2022_India/India/train/images`
-- Original annotation directory: `RDD2022_India/India/train/annotations/xmls`
+---
 
-The original training dataset contained:
+## Features
 
-- 7,706 images
-- 7,706 XML annotation files
-- 8,203 annotated damage objects
-- 10 original damage classes
+### Streamlit frontend
 
-## 3. Selected Damage Classes
+- **Home:** Project introduction, navigation shortcuts, damage-class overview, and workflow summary.
+- **Dashboard:** Session metrics, damage distribution, damage-class chart, and backend/model status.
+- **Image Detection:** Upload JPG, JPEG, PNG, or WEBP images; view original and annotated images; inspect damage classes, bounding boxes, and confidence scores; download annotated images as PNG.
+- **Video Detection:** Upload and preview supported videos; run sampled-frame detection; review returned summary metrics, damage distribution, timeline/details where detections are available, and download detection data where provided by the UI.
+- **Reports:** Review current-session image-analysis statistics, category totals, analysis history, and export the history as CSV.
+- **About & Model:** Review the model configuration, damage classes, reported test metrics, and application workflow.
 
-Four damage classes were selected for this project.
+### Backend and inference
 
-| Class ID | Damage Class |
+- FastAPI health endpoint for checking API/model configuration.
+- Image and video inference through the configured YOLOv8 model.
+- Structured detection results containing class, confidence, and bounding-box coordinates.
+- Video detections include timestamps for detected frames.
+- Configurable confidence threshold.
+
+---
+
+## Damage classes
+
+RoadWatch uses four selected classes from the RDD2022 India dataset.
+
+| Model class index | Code | Damage class |
+|---:|---|---|
+| 0 | D00 | Longitudinal crack |
+| 1 | D10 | Transverse crack |
+| 2 | D20 | Alligator crack |
+| 3 | D40 | Pothole |
+
+The class-index order must remain consistent between the dataset YAML files, trained model, backend, and frontend.
+
+---
+
+## System architecture
+
+```text
+User
+ │
+ ▼
+Streamlit UI
+(Home, Dashboard, Image Detection, Video Detection, Reports)
+ │
+ │ HTTP requests
+ ▼
+FastAPI backend
+ │
+ │ Loads configured model weights
+ ▼
+YOLOv8s inference
+ │
+ │ Detection results: class, confidence, bounding box,
+ │ and video timestamp when applicable
+ ▼
+FastAPI response
+ │
+ ▼
+Streamlit results, visualisations and exports
+```
+
+The Streamlit frontend communicates with the FastAPI service. The backend is responsible for model inference; the frontend displays and summarises the returned results.
+
+---
+
+## Model and evaluation
+
+| Item | Project configuration |
 |---|---|
-| 0 | D00 – Longitudinal Crack |
-| 1 | D10 – Transverse Crack |
-| 2 | D20 – Alligator Crack |
-| 3 | D40 – Pothole |
+| Model | YOLOv8s |
+| Model weights | `roadwatch_v1_v8s_640_e100.pt` |
+| Input size | 640 × 640 |
+| Training run | 100 epochs |
+| Default confidence threshold | 0.25 |
 
-The selected classes account for 6,831 annotated objects in the original dataset.
+### Reported test-set metrics
 
-Other damage classes were excluded from the detection task.
+| Metric | Result |
+|---|---:|
+| mAP50 | 38.07% |
+| Precision | 56.41% |
+| Recall | 36.55% |
 
-## 4. Dataset Preparation Process
+These are the team's reported test results. They are not a guarantee of performance on every image or video. In particular, a result containing zero detections does **not** prove that the road is free of damage.
 
-### Step 1: Dataset Inspection
+### Model weights
 
-The original dataset was inspected to understand its directory structure, image files, XML annotations, and damage class distribution.
+The trained `.pt` file is not stored in the Git repository. Download `roadwatch_v1_v8s_640_e100.pt` from the team's GitHub release:
 
-### Step 2: Annotation Validation
+- [RoadWatch v1.0 model release](https://github.com/SanviShan25/RoadWatch/releases/tag/v1.0)
 
-XML annotation files were checked for:
+Keep the downloaded weights in a local `weights/` directory (or another location of your choice), and configure `MODEL_PATH` to its absolute path.
 
-- Valid XML structure
-- Missing or empty annotations
-- Valid bounding-box coordinates
-- Corresponding image availability
+---
 
-All 7,706 XML files were valid, and all 7,706 images could be opened.
+## Repository structure
 
-### Step 3: Class Selection
+The application and API are organised as follows. Dataset files and model weights are kept outside Git tracking.
 
-Only D00, D10, D20, and D40 were retained for the project.
+```text
+RoadWatch/
+├── api/
+│   ├── __init__.py
+│   ├── main.py
+│   ├── requirements.txt
+│   ├── README.md
+│   └── tests/
+├── app/
+│   ├── app.py
+│   ├── requirements.txt
+│   └── utils/
+│       └── api.py
+├── dataset_pipeline/
+│   ├── data.yaml
+│   ├── data_grouped.yaml
+│   └── scripts/
+├── weights/                 # local only; not committed
+│   └── roadwatch_v1_v8s_640_e100.pt
+├── data/                    # local datasets; not committed
+├── .gitignore
+└── README.md
+```
 
-Images containing at least one selected damage class were used for the positive dataset.
+Some folders, such as `weights/` and `data/`, may need to be created locally after cloning. The exact repository may contain additional dataset-pipeline scripts and supporting files.
 
-### Step 4: XML-to-YOLO Conversion
+---
 
-The original annotations were stored in Pascal VOC XML format.
+## Requirements
 
-They were converted into YOLO text format.
+- Python 3.10 or newer (the project has been run locally with Python 3.14; compatibility can depend on installed package versions).
+- Git.
+- Internet connection for initial package installation and model-weight download.
+- A local copy of `roadwatch_v1_v8s_640_e100.pt`.
+- Packages listed in:
+  - `api/requirements.txt`
+  - `app/requirements.txt`
 
-Each YOLO annotation follows this structure:
+The API dependencies include FastAPI, Uvicorn, Ultralytics, and the supporting inference/image-processing libraries. The frontend dependencies include Streamlit, Requests, Pillow, Pandas, and Plotly.
 
-`class_id x_center y_center width height`
+---
 
-Bounding-box coordinates are normalized between 0 and 1.
+## Installation and setup
 
-### Step 5: Negative Image Preparation
+Run the following commands from the repository root.
 
-Images without any selected damage annotations were also included.
+### 1. Clone the repository
 
-These images were assigned empty YOLO label files. They help the model learn to distinguish between road damage and undamaged road scenes.
+```powershell
+git clone <YOUR-ROADWATCH-REPOSITORY-URL>
+cd RoadWatch
+```
 
-### Step 6: Final Dataset Creation
+If you already have the repository locally, open PowerShell in the existing `RoadWatch` folder instead.
 
-The positive and negative images were combined into one final dataset.
+### 2. Create and activate a virtual environment
 
-The final dataset contains:
+Windows PowerShell:
 
-- 3,223 positive images
-- 3,921 negative images
-- 7,144 total images
-- 7,144 corresponding label files
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
 
-### Step 7: Initial Train, Validation and Test Split
+If PowerShell blocks activation for the current terminal session, run:
 
-The original dataset was divided into three subsets:
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\venv\Scripts\Activate.ps1
+```
 
-| Subset | Images | Percentage |
-|---|---:|---:|
-| Training | 5,000 | 70% |
-| Validation | 1,428 | 20% |
-| Testing | 716 | 10% |
-| **Total** | **7,144** | **100%** |
+### 3. Install API dependencies
 
-The split was performed with a fixed random seed of 42 for reproducibility. Positive and negative images were split separately.
+```powershell
+pip install -r api/requirements.txt
+```
 
-### Step 8: Duplicate and Near-Duplicate Investigation
+### 4. Install frontend dependencies
 
-An additional investigation was performed to identify potentially similar images across the training, validation and testing subsets.
+```powershell
+pip install -r app/requirements.txt
+```
 
-The following techniques were used:
+If your repository does not contain `app/requirements.txt`, install the frontend packages directly:
 
-- **SHA-256 hashing:** Checked for byte-identical images. No exact duplicate groups were found.
-- **Difference Hash (dHash):** Identified visually similar image candidates using Hamming distance.
-- **SSIM:** Compared structural similarity between candidate images.
-- **ORB feature matching:** Compared visual features between image pairs.
-- **RANSAC homography:** Checked geometric consistency between matched image features.
-- **Visual inspection:** High-priority candidate pairs were manually compared using image contact sheets.
+```powershell
+pip install streamlit requests pillow pandas plotly
+```
 
-The near-duplicate investigation identified 30 candidate pairs with dHash distance of 0 or 1, forming 15 connected candidate groups across different splits.
+### 5. Download and configure the model weights
 
-Four high-priority pairs were selected for further inspection using ORB and RANSAC results. These pairs showed strong visual similarity and were treated as related road-scene candidates.
+Download `roadwatch_v1_v8s_640_e100.pt` from the [v1.0 release](https://github.com/SanviShan25/RoadWatch/releases/tag/v1.0).
 
-### Step 9: Group-Aware Dataset Splitting
+For example, if the file is saved to `C:\Projects\RoadWatch\weights\roadwatch_v1_v8s_640_e100.pt`, configure the environment variables in the API terminal:
 
-To prevent the four visually reviewed image pairs from being distributed across different subsets, a separate group-aware splitting script was created.
+```powershell
+$env:MODEL_PATH = "C:\Projects\RoadWatch\weights\roadwatch_v1_v8s_640_e100.pt"
+$env:CONFIDENCE_THRESHOLD = "0.25"
+```
 
-The script:
+Set `MODEL_PATH` to the actual full path on your computer. These environment variables apply to the current PowerShell terminal session; set them again whenever you open a new API terminal.
 
-- Reads the confirmed image groups from `confirmed_scene_groups.csv`.
-- Keeps images belonging to the same confirmed group together.
-- Separately distributes positive and negative image groups.
-- Assigns the remaining images individually.
-- Preserves all original images and annotation files.
-- Creates a separate dataset without modifying the original dataset.
+---
 
-The resulting grouped dataset contains:
+## Run RoadWatch
 
-| Subset | Images | Positive Images | Negative Images |
+RoadWatch uses two services. Start them in **two separate PowerShell terminals**, with the virtual environment activated in each.
+
+### Terminal 1 — FastAPI backend
+
+From the repository root:
+
+```powershell
+$env:MODEL_PATH = "C:\Projects\RoadWatch\weights\roadwatch_v1_v8s_640_e100.pt"
+$env:CONFIDENCE_THRESHOLD = "0.25"
+uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Replace the model path with your actual local path.
+
+Check the API:
+
+- Health check: http://127.0.0.1:8000/health
+- Interactive API documentation: http://127.0.0.1:8000/docs
+
+A healthy response with the model configured should look similar to:
+
+```json
+{
+  "status": "ok",
+  "model_configured": true
+}
+```
+
+### Terminal 2 — Streamlit frontend
+
+From the repository root:
+
+```powershell
+streamlit run app/app.py
+```
+
+Open the local Streamlit URL printed in the terminal (usually http://localhost:8501).
+
+**Keep both terminals running** while using the application. The frontend needs the FastAPI backend to perform detection.
+
+---
+
+## Using the application
+
+1. Open the Streamlit URL in your browser.
+2. Check the sidebar status indicators to confirm that the backend and model are available.
+3. Choose **Image Detection** to upload a road image, run analysis, and inspect the annotated result.
+4. Choose **Video Detection** to upload a supported video and review detections returned from sampled frames.
+5. Open **Dashboard** or **Reports** to review current-session image-analysis statistics.
+6. Use the available download controls to export annotated images or report data.
+
+### Important note about reports
+
+The current Reports page uses Streamlit session state for image-analysis history. It is intended for the current running session and is not permanent database-backed storage. Restarting the app or starting a fresh session can reset these statistics. Video results are presented on the Video Detection page and are not included in the image-session totals.
+
+---
+
+## API overview
+
+The API base URL for local development is `http://127.0.0.1:8000`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Check API and model configuration |
+| POST | `/detect` | Detect road damage in an uploaded image or video |
+| POST | `/report` | Generate image-based detection reports for uploaded images |
+
+### `GET /health`
+
+Checks whether the API is running and whether a model is configured.
+
+### `POST /detect`
+
+Accepts one uploaded file using the multipart form field `file`.
+
+Example image request:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/detect" -F "file=@road.jpg"
+```
+
+Example video request:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/detect" -F "file=@road_clip.mp4"
+```
+
+Video processing is limited to 50 MB and 60 seconds, with approximately 2 frames sampled per second. Video detection entries include `timestamp_seconds`.
+
+### `POST /report`
+
+Accepts up to 10 images using repeated multipart form fields named `files`.
+
+```bash
+curl -X POST "http://127.0.0.1:8000/report" \
+  -F "files=@road1.jpg" \
+  -F "files=@road2.jpg"
+```
+
+See [`api/README.md`](api/README.md) for the detailed API contract, request/response examples, file limits, error codes, and test instructions.
+
+---
+
+## Dataset preparation
+
+The project dataset was derived from the **RDD2022 (Road Damage Dataset 2022) — India subset**.
+
+The dataset pipeline includes:
+
+- Inspection and validation of the original images and XML annotations.
+- Selection of D00, D10, D20, and D40.
+- Conversion from Pascal VOC XML annotations to YOLO format.
+- Inclusion of negative images with empty YOLO label files.
+- Creation of train, validation, and test subsets.
+- Duplicate and near-duplicate investigation.
+- A separate group-aware split that keeps the four visually reviewed candidate groups together.
+
+### Grouped dataset summary
+
+| Subset | Images | Positive images | Negative images |
 |---|---:|---:|---:|
 | Training | 5,001 | 2,256 | 2,745 |
 | Validation | 1,429 | 645 | 784 |
 | Testing | 714 | 322 | 392 |
 | **Total** | **7,144** | **3,223** | **3,921** |
 
-All four confirmed groups passed the group-integrity check.
+The group-aware dataset configuration is `dataset_pipeline/data_grouped.yaml`. The original dataset configuration is `dataset_pipeline/data.yaml`.
 
-**Note:** This grouping addresses the four visually reviewed candidate pairs. It does not establish that the entire dataset is free from near-duplicate or related-scene leakage. The remaining candidates have not all been manually verified.
+**Dataset caveat:** The near-duplicate review documented in the dataset pipeline covered four high-priority candidate pairs. It does not establish that all related-scene or near-duplicate leakage has been eliminated. The test subset was created from the labelled training data used in this pipeline; it is not the official unlabelled RDD2022 test set.
 
-## 5. Final Dataset Structure
-
-The project now contains two dataset versions.
-
-### Original dataset
-
-`data/RoadWatch_YOLO_Final/`
-
-### Group-aware dataset
-
-`data/RoadWatch_YOLO_Grouped/`
-
-The grouped dataset is organised as follows:
-
-```text
-RoadWatch_YOLO_Grouped/
-├── images/
-│   ├── all/
-│   ├── train/
-│   ├── val/
-│   └── test/
-└── labels/
-    ├── all/
-    ├── train/
-    ├── val/
-    └── test/
-```
-
-Both dataset versions are preserved separately.
-
-## 6. YOLO Configuration
-
-Two YAML configuration files are available.
-
-### Original configuration
-
-`dataset_pipeline/data.yaml`
-
-```yaml
-path: ../data/RoadWatch_YOLO_Final
-train: images/train
-val: images/val
-test: images/test
-
-nc: 4
-
-names:
-  0: D00
-  1: D10
-  2: D20
-  3: D40
-```
-
-### Group-aware configuration
-
-`dataset_pipeline/data_grouped.yaml`
-
-```yaml
-path: ../data/RoadWatch_YOLO_Grouped
-train: images/train
-val: images/val
-test: images/test
-
-nc: 4
-
-names:
-  0: D00
-  1: D10
-  2: D20
-  3: D40
-```
-
-The paths are relative to the location of their respective YAML files.
-
-The grouped configuration can be used for the model-training stage when the team chooses to use the group-aware dataset.
-
-## 7. Scripts Used
-
-The following scripts were created as part of the dataset pipeline.
-
-| Script | Purpose |
-|---|---|
-| `class_audit.py` | Analyses the distribution of damage classes |
-| `analyze_excluded_images.py` | Examines images containing excluded damage classes |
-| `validate_dataset.py` | Validates original dataset files and annotations |
-| `convert_to_yolo.py` | Converts XML annotations into YOLO format |
-| `visualize_annotations.py` | Visualises bounding boxes on images |
-| `verify_yolo.py` | Checks converted YOLO annotations |
-| `verify_negative_images.py` | Checks negative images and their empty labels |
-| `prepare_final_dataset.py` | Combines positive and negative images |
-| `split_final_dataset.py` | Creates the original random split |
-| `verify_final_dataset.py` | Performs final dataset validation |
-| `check_duplicate_images.py` | Checks for byte-identical images using SHA-256 |
-| `check_near_duplicates.py` | Finds near-duplicate candidates using dHash |
-| `group_near_duplicates.py` | Groups candidate images based on dHash similarity |
-| `verify_near_duplicate_pairs.py` | Evaluates image-pair similarity using SSIM, ORB and RANSAC |
-| `visualize_image_groups.py` | Creates contact sheets for visual inspection |
-| `inspect_strong_matches.py` | Displays high-priority image-pair comparisons |
-| `create_grouped_split.py` | Creates the separate group-aware dataset |
-
-## 8. Final Validation Results
-
-The grouped dataset was checked for:
-
-- 7,144 images in the combined dataset.
-- 7,144 corresponding label files.
-- Matching image and label counts in all subsets.
-- Zero missing labels.
-- Zero extra labels.
-- All four confirmed image groups kept intact.
-- All six train, validation and test image/label directories present.
-- Valid YAML configuration and dataset paths.
-- 6,831 total annotated damage objects.
-
-### Class-wise object distribution in the grouped dataset
-
-| Damage Class | Training | Validation | Testing | Total |
-|---|---:|---:|---:|---:|
-| D00 | 1,092 | 319 | 144 | 1,555 |
-| D10 | 47 | 13 | 8 | 68 |
-| D20 | 1,411 | 399 | 211 | 2,021 |
-| D40 | 2,260 | 609 | 318 | 3,187 |
-| **Total** | **4,810** | **1,340** | **681** | **6,831** |
-
-The class-wise totals match the original selected-class annotation counts.
-
-## 9. Important Dataset Limitations
-
-1. **Class imbalance:** D10 has only 68 annotated objects in the entire dataset, which may affect detection performance for this class.
-
-2. **Excluded classes:** Images containing both selected and excluded damage classes were retained, but annotations for excluded classes were not included. Consequently, some unlabelled damage objects may be treated as background during training.
-
-3. **Test split:** The test subset was created from the original labelled training data. The official RDD2022 test images were not used because corresponding annotations were unavailable in the dataset used for this pipeline.
-
-4. **Near-duplicate investigation:** Four high-priority image pairs were visually reviewed and kept within their respective splits. Other near-duplicate candidates may remain, so complete elimination of related-scene leakage has not been established.
-
-5. **Test-set limitations:** The D10 class has only 8 annotated objects in the grouped test subset. Therefore, its evaluation metrics may be unstable.
-
-## 10. Handover to Model Training
-
-Two prepared dataset configurations are available for the YOLO model-training stage.
-
-- **Original dataset:** `data/RoadWatch_YOLO_Final/`
-- **Original configuration:** `dataset_pipeline/data.yaml`
-- **Group-aware dataset:** `data/RoadWatch_YOLO_Grouped/`
-- **Group-aware configuration:** `dataset_pipeline/data_grouped.yaml`
-
-The team can select the appropriate YAML configuration for YOLO training and evaluation.
+For the detailed preparation methodology, validation results, class distributions, scripts, and dataset limitations, see the dataset-pipeline documentation and configuration files in `dataset_pipeline/`.
 
 ---
 
-**Dataset preparation, preprocessing, validation and group-aware splitting completed as part of the RoadWatch project.**
+## Limitations
+
+- Model detections depend on image quality, camera angle, lighting, road conditions, and the confidence threshold.
+- A zero-detection result is not proof that the road is undamaged.
+- The reported test metrics indicate that model predictions are imperfect; results should be reviewed rather than treated as ground truth.
+- Video processing samples frames at approximately 2 FPS, so damage appearing briefly between sampled frames may not be detected.
+- Video upload limits are 50 MB and 60 seconds in the API.
+- Reports and image history are session-based and are not persisted to a database.
+- The current frontend does not provide permanent user accounts or long-term report storage.
+
+---
+
+## Troubleshooting
+
+### Backend status is disconnected
+
+- Confirm that the FastAPI terminal is still running.
+- Open http://127.0.0.1:8000/health.
+- Confirm that the frontend API configuration points to the local API address.
+
+### `model_configured` is `false`
+
+- Confirm that the `.pt` file has been downloaded.
+- Check that `MODEL_PATH` points to the correct full file path.
+- Set the environment variable in the same terminal used to start Uvicorn.
+- Restart the API after changing the environment variable.
+
+### Detection endpoint returns HTTP 503
+
+The model may not be configured or the configured weights may not be available. Check the API terminal and `/health` response.
+
+### Video upload is rejected
+
+Check that the file uses a supported video format and is within the API limits of 50 MB and 60 seconds.
+
+### Streamlit cannot import a package
+
+Activate the project virtual environment and install both dependency files:
+
+```powershell
+pip install -r api/requirements.txt
+pip install -r app/requirements.txt
+```
+
+---
+
+## Contributors and responsibilities
+
+RoadWatch is a collaborative project with separate workstreams for dataset preparation, model development, backend/API integration, and frontend/UI development.
+
+The frontend work includes the Streamlit application, page navigation, image/video result presentation, session-based reports, and UI documentation. Dataset, model, and backend components are maintained by their respective team contributors.
+
+---
+
+## License
+
+Add the license selected by the project team before distributing or reusing this repository. Dataset and model-weight redistribution may be subject to their respective source and release terms.
