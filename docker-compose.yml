@@ -1,0 +1,9 @@
+services:
+  roadwatch:
+    build: .
+    image: roadwatch:latest
+    ports:
+      - "8501:8501"   # open http://localhost:8501
+    environment:
+      CONFIDENCE_THRESHOLD: "0.25"
+    restart: unless-stopped

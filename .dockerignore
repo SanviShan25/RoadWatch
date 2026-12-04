@@ -1,0 +1,16 @@
+.git
+.gitignore
+**/__pycache__
+**/*.pyc
+.venv
+venv
+.env
+data/
+runs/
+*.pt
+*.onnx
+*.zip
+dataset_pipeline/
+model_training/
+*.csv
+project_structure.txt

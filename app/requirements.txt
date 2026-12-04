@@ -1,5 +1,13 @@
+# UI
 streamlit
 requests
 pillow
 pandas
 plotly
+# API + model (the UI starts the API in the same app on Streamlit Community Cloud)
+fastapi
+uvicorn[standard]
+python-multipart
+ultralytics
+opencv-python-headless
+numpy

@@ -18,6 +18,11 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+from utils.backend import ensure_backend
+if not ensure_backend():
+    st.error("The detection backend failed to start. Check the app logs.")
+    st.stop()
+
 
 # ==========================================================
 # CONSTANTS
